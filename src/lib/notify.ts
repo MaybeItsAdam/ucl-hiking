@@ -1,4 +1,5 @@
 import { importPKCS8, SignJWT } from "jose";
+import { exchangeVercelOidcForGcpToken } from "@/lib/serviceAccount";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
 /**
@@ -46,10 +47,18 @@ export function recipientsAfterPrefs(
 interface ServiceAccount {
   project_id: string;
   client_email: string;
-  private_key: string;
+  private_key?: string;
+  wif_provider?: string;
 }
 
 function serviceAccount(): ServiceAccount | null {
+  const wifProvider = (process.env.FIREBASE_WIF_PROVIDER || process.env.GCP_WIF_PROVIDER)?.trim();
+  const wifSa = (process.env.FIREBASE_WIF_SERVICE_ACCOUNT || process.env.GCP_WIF_SERVICE_ACCOUNT)?.trim();
+  const projectId = (process.env.FIREBASE_PROJECT_ID || process.env.GCP_PROJECT_ID)?.trim();
+  if (wifProvider && wifSa && projectId) {
+    return { project_id: projectId, client_email: wifSa, wif_provider: wifProvider };
+  }
+
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) return null;
   try {
@@ -66,11 +75,27 @@ export function pushConfigured(): boolean {
   return serviceAccount() !== null;
 }
 
-let cachedToken: { value: string; expiresAt: number } | null = null;
+let cachedToken: { value: string; expiresAt: number; cacheKey: string } | null = null;
 
 async function accessToken(account: ServiceAccount): Promise<string> {
-  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
-  const key = await importPKCS8(account.private_key, "RS256");
+  const cacheKey = account.wif_provider
+    ? `wif:${account.wif_provider}:${account.client_email}`
+    : `key:${account.client_email}`;
+  if (cachedToken && cachedToken.cacheKey === cacheKey && cachedToken.expiresAt > Date.now() + 60_000) {
+    return cachedToken.value;
+  }
+
+  if (account.wif_provider) {
+    const exchanged = await exchangeVercelOidcForGcpToken({
+      wifProvider: account.wif_provider,
+      serviceAccountEmail: account.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+    });
+    cachedToken = { value: exchanged.accessToken, expiresAt: exchanged.expiresAt, cacheKey };
+    return exchanged.accessToken;
+  }
+
+  const key = await importPKCS8(account.private_key!, "RS256");
   const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(account.client_email)
@@ -86,7 +111,7 @@ async function accessToken(account: ServiceAccount): Promise<string> {
   });
   if (!res.ok) throw new Error(`Google token exchange returned ${res.status}`);
   const body = (await res.json()) as { access_token: string; expires_in: number };
-  cachedToken = { value: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 };
+  cachedToken = { value: body.access_token, expiresAt: Date.now() + body.expires_in * 1000, cacheKey };
   return cachedToken.value;
 }
 

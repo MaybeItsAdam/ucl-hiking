@@ -1,4 +1,9 @@
-import { parseServiceAccountKey, signAssertion, type ServiceAccountKey } from "@/lib/serviceAccount";
+import {
+  exchangeVercelOidcForGcpToken,
+  parseServiceAccountKey,
+  signAssertion,
+  type ServiceAccountKey,
+} from "@/lib/serviceAccount";
 
 /**
  * The club's Google Sheets, read and written as the site's service account
@@ -14,13 +19,40 @@ export class SheetsError extends Error {}
 
 let cached: { token: string; expires: number; email: string } | null = null;
 
+function sheetsWif(): { provider: string; email: string } | null {
+  const provider = process.env.GCP_WIF_PROVIDER?.trim();
+  const email = process.env.GCP_WIF_SERVICE_ACCOUNT?.trim();
+  return provider && email ? { provider, email } : null;
+}
+
 export function sheetsKey(): ServiceAccountKey | null {
   return parseServiceAccountKey(process.env.GCP_SA_KEY);
 }
 
+export function sheetsServiceAccountEmail(): string | null {
+  return sheetsWif()?.email ?? sheetsKey()?.client_email ?? null;
+}
+
 async function accessToken(): Promise<string> {
+  const wif = sheetsWif();
+  if (wif) {
+    const cacheKey = `wif:${wif.provider}:${wif.email}`;
+    if (cached && cached.email === cacheKey && cached.expires > Date.now() + 60_000) return cached.token;
+    try {
+      const exchanged = await exchangeVercelOidcForGcpToken({
+        wifProvider: wif.provider,
+        serviceAccountEmail: wif.email,
+        scope: SCOPE,
+      });
+      cached = { token: exchanged.accessToken, expires: exchanged.expiresAt, email: cacheKey };
+      return exchanged.accessToken;
+    } catch (e) {
+      throw new SheetsError(`Google WIF authentication failed: ${(e as Error).message}`);
+    }
+  }
+
   const key = sheetsKey();
-  if (!key) throw new SheetsError("GCP_SA_KEY isn't set, so the app can't reach Google Sheets.");
+  if (!key) throw new SheetsError("GCP_SA_KEY (or GCP_WIF_PROVIDER/GCP_WIF_SERVICE_ACCOUNT) isn't set, so the app can't reach Google Sheets.");
   if (cached && cached.email === key.client_email && cached.expires > Date.now() + 60_000) return cached.token;
   const res = await fetch(key.token_uri, {
     method: "POST",
@@ -48,7 +80,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const body = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
   if (res.status === 403 || res.status === 404) {
     throw new SheetsError(
-      `Google Sheets won't open that sheet. Share it with ${sheetsKey()?.client_email ?? "the site's service account"} as an Editor.`,
+      `Google Sheets won't open that sheet. Share it with ${sheetsServiceAccountEmail() ?? "the site's service account"} as an Editor.`,
     );
   }
   if (!res.ok) throw new SheetsError(`Google Sheets answered ${res.status}: ${body.error?.message ?? ""}`.trim());

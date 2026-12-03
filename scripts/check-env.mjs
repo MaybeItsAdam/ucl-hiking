@@ -36,7 +36,6 @@ const REQUIRED = {
     "ANDROID_KEYSTORE_PASSWORD",
     "ANDROID_KEY_ALIAS",
     "ANDROID_KEY_PASSWORD",
-    "PLAY_SERVICE_ACCOUNT_JSON",
     // iOS: the shared match-certs repo and the App Store Connect API key.
     "MATCH_GIT_SSH_KEY",
     "MATCH_PASSWORD",
@@ -82,7 +81,11 @@ const SHAPE = {
     "must be the whole .p8 file, base64-encoded (base64 -i AuthKey_XXXX.p8)",
   APP_STORE_CONNECT_API_KEY_ISSUER_ID: (v) => /^[0-9a-f-]{36}$/i.test(v) || "must be the issuer UUID",
   MATCH_GIT_SSH_KEY: (v) => v.includes("PRIVATE KEY-----") || "must be the private deploy key, armour included",
-  NEXT_PUBLIC_PUSH_ENABLED: (v, all) => v !== "true" || Boolean(all.FIREBASE_SERVICE_ACCOUNT) || "is true but FIREBASE_SERVICE_ACCOUNT is missing",
+  NEXT_PUBLIC_PUSH_ENABLED: (v, all) =>
+    v !== "true" ||
+    Boolean(all.FIREBASE_SERVICE_ACCOUNT) ||
+    Boolean((all.FIREBASE_WIF_PROVIDER || all.GCP_WIF_PROVIDER) && (all.FIREBASE_WIF_SERVICE_ACCOUNT || all.GCP_WIF_SERVICE_ACCOUNT) && (all.FIREBASE_PROJECT_ID || all.GCP_PROJECT_ID)) ||
+    "is true but neither FIREBASE_SERVICE_ACCOUNT nor FIREBASE_WIF_* is configured",
 };
 
 if (!REQUIRED[config]) {

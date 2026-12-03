@@ -21,13 +21,19 @@ end
 
 PLAY_TRACKS = %w[internal alpha beta production].freeze
 
+def play_json_key_file
+  key = ENV["GOOGLE_APPLICATION_CREDENTIALS"].to_s
+  key = ENV["PLAY_JSON_KEY_FILE"].to_s if key.strip.empty?
+  key
+end
+
 def next_play_version_code(package_name)
   codes = PLAY_TRACKS.flat_map do |track|
     begin
       google_play_track_version_codes(
         package_name: package_name,
         track: track,
-        json_key: ENV["PLAY_JSON_KEY_FILE"],
+        json_key: play_json_key_file,
       )
     rescue StandardError => e
       UI.important("Could not read '#{track}' track version codes: #{e.message}")
@@ -264,7 +270,7 @@ platform :android do
     upload_to_play_store(
       track: "internal",
       aab: "android/app/build/outputs/bundle/release/app-release.aab",
-      json_key: ENV["PLAY_JSON_KEY_FILE"],
+      json_key: play_json_key_file,
     )
   end
 
@@ -275,7 +281,7 @@ platform :android do
     production = {
       track: "production",
       aab: "android/app/build/outputs/bundle/release/app-release.aab",
-      json_key: ENV["PLAY_JSON_KEY_FILE"],
+      json_key: play_json_key_file,
     }
     begin
       upload_to_play_store(**production, rollout: "0.1")
@@ -292,7 +298,8 @@ platform :android do
   lane :store_assets do
     sh("python3 ../scripts/store-assets/generate.py")
     # Lanes run from fastlane/, so resolve a relative path (as in .env.secret and CI) from the repo root.
-    json_key = File.expand_path(ENV["PLAY_JSON_KEY_FILE"] || "fastlane/sa-key-play.json", File.expand_path("..", __dir__))
+    raw_key = play_json_key_file
+    json_key = File.expand_path(raw_key.strip.empty? ? "fastlane/sa-key-play.json" : raw_key, File.expand_path("..", __dir__))
     UI.user_error!("Play Store key not found at #{json_key}") unless File.exist?(json_key)
 
     upload_to_play_store(
