@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { BellOff, CheckCheck } from "lucide-react";
 import { setUnread } from "@/components/InboxBell";
-import { NOTIFICATION_LABELS, type NotificationKind } from "@/lib/notify";
+import { NOTIFICATION_LABELS, type NotificationKind } from "@/lib/notificationKinds";
 import { useAppRefresh } from "@/lib/refresh";
 
 interface Item {

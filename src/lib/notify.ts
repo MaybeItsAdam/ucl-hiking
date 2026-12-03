@@ -1,4 +1,5 @@
 import { importPKCS8, SignJWT } from "jose";
+import { NOTIFICATION_LABELS, type NotificationKind } from "@/lib/notificationKinds";
 import { exchangeVercelOidcForGcpToken } from "@/lib/serviceAccount";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
@@ -9,16 +10,7 @@ import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
  * inbox still works and push is skipped.
  */
 
-export const NOTIFICATION_KINDS = ["event_changed", "reminder", "kit", "leader", "broadcast"] as const;
-export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
-
-export const NOTIFICATION_LABELS: Record<NotificationKind, { label: string; hint: string; optional: boolean }> = {
-  event_changed: { label: "Walk changes", hint: "A walk you're on is moved or cancelled.", optional: false },
-  reminder: { label: "Day-before reminders", hint: "Meet time, kit and the forecast.", optional: true },
-  kit: { label: "Kit", hint: "Your request is approved or declined, a loan is overdue, or (for kit principals) someone reports a problem.", optional: true },
-  leader: { label: "Leading", hint: "You're made leader or backmarker of a walk.", optional: true },
-  broadcast: { label: "Club news", hint: "Messages from the committee.", optional: true },
-};
+export { isNotificationKind, NOTIFICATION_KINDS, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/notificationKinds";
 
 export interface NotificationMessage {
   kind: NotificationKind;
@@ -26,10 +18,6 @@ export interface NotificationMessage {
   body?: string | null;
   /** A path in the app, e.g. /portal/events/<id>. */
   url?: string | null;
-}
-
-export function isNotificationKind(value: unknown): value is NotificationKind {
-  return typeof value === "string" && NOTIFICATION_KINDS.includes(value as NotificationKind);
 }
 
 /** Who still wants this kind: everyone, less anyone who switched an optional kind off. */

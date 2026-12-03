@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { NOTIFICATION_KINDS, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/notify";
+import { NOTIFICATION_KINDS, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/notificationKinds";
 
 /** What the member hears about. Walk changes are always on: a cancelled walk is not optional news. */
 export function NotificationPrefs() {
