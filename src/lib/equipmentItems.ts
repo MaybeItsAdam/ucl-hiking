@@ -1,6 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GovernanceRole } from "@/lib/access";
-import { mayHold, normalizeRestriction, restrictionError } from "@/lib/kitCustody";
+import {
+  mayGoWithoutBooking,
+  mayHold,
+  normalizeRestriction,
+  planTake,
+  restrictionError,
+  takeLabel,
+  type TakeActor,
+  type TakeBooking,
+} from "@/lib/kitCustody";
 
 /**
  * NFC-tagged club kit: one physical item (a tent, a stove) under an equipment
@@ -79,6 +88,8 @@ export interface ItemSummary {
   holder?: { id: string; name: string | null } | null;
   /** The type's restriction (see lib/kitCustody); null when anyone may borrow it. */
   restricted_to?: GovernanceRole[] | null;
+  /** Grab-and-go kit (radios, first-aid kits): walk leaders scan it to take it, no booking. */
+  self_serve?: boolean;
 }
 
 export function isItemCondition(value: unknown): value is ItemCondition {
@@ -361,6 +372,8 @@ export interface Recipient {
   id: string;
   name: string | null;
   role: GovernanceRole | null;
+  /** Committee and up, or granted kit handling: may hold any kit without a booking. */
+  handlesKit?: boolean;
 }
 
 /** What planning needs beyond the item and the request. */
@@ -369,6 +382,8 @@ export interface PlanContext {
   restrictedTo?: readonly GovernanceRole[] | null;
   /** For hand_out and transfer: who it's going to; null if they weren't found. */
   recipient?: Recipient | null;
+  /** Grab-and-go kit; anything else needs a booking to reach a member who isn't committee. */
+  selfServe?: boolean;
 }
 
 function event(action: ItemAction, fields: Partial<PlannedEvent> = {}): PlannedEvent {
@@ -453,6 +468,13 @@ export function planAction(
       if (!mayHold(restricted, to.role)) {
         return { ok: false, status: 403, error: restrictionError(item.equipment_name, restricted, to.name ?? "they") };
       }
+      if (!mayGoWithoutBooking(ctx.selfServe ?? false, to.handlesKit ?? false)) {
+        return {
+          ok: false,
+          status: 409,
+          error: `${item.equipment_name} has to be booked. ${to.name ?? "They"} can ask for it on the Equipment page and scan it to take it when you meet.`,
+        };
+      }
       return {
         ok: true,
         noop: false,
@@ -475,6 +497,13 @@ export function planAction(
       }
       if (!mayHold(restricted, to.role)) {
         return { ok: false, status: 403, error: restrictionError(item.equipment_name, restricted, to.name ?? "they") };
+      }
+      if (!mayGoWithoutBooking(ctx.selfServe ?? false, to.handlesKit ?? false)) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Only radios and first-aid kits are passed between members. Check ${name} back into storage instead.`,
+        };
       }
       return {
         ok: true,
@@ -579,7 +608,7 @@ export function describeDbError(
 const SUMMARY_SELECT = `
   id, equipment_id, tag_uid, asset_code, label, location, status, condition,
   last_audited_at, notes, updated_at, loan_request_id, holder_member_id,
-  equipment:equipment_id(name, category, restricted_to),
+  equipment:equipment_id(name, category, restricted_to, self_serve),
   holder:holder_member_id(id, full_name),
   loan:loan_request_id(id, start_date, end_date, borrower_name, member:member_id(full_name))
 `;
@@ -587,7 +616,7 @@ const SUMMARY_SELECT = `
 interface SummaryRow extends Omit<ItemSummary, "equipment_name" | "category" | "loan" | "holder" | "restricted_to"> {
   loan_request_id: string | null;
   holder_member_id?: string | null;
-  equipment: { name: string; category: string; restricted_to?: GovernanceRole[] | null } | null;
+  equipment: { name: string; category: string; restricted_to?: GovernanceRole[] | null; self_serve?: boolean | null } | null;
   holder?: { id: string; full_name: string | null } | null;
   loan: {
     id: string;
@@ -633,6 +662,7 @@ export function toSummary(row: SummaryRow): ItemSummary {
         : null,
     holder: holder && row.status === "on_loan" ? { id: holder.id, name: holder.full_name } : null,
     restricted_to: normalizeRestriction(equipment?.restricted_to ?? null),
+    self_serve: Boolean(equipment?.self_serve),
   };
 }
 
@@ -669,28 +699,46 @@ export interface TagLookup {
 
 /**
  * What any member sees when they scan a tag: what it is, whether it's in
- * storage or with someone (by name), and whether they can confirm they've been
- * handed it. No dates, notes, location or loan details: those are the
- * committee's.
+ * storage or with someone (by name), and whether scanning it lets them take
+ * it (see planTake in lib/kitCustody). No dates, notes, location or loan
+ * details: those are the committee's.
  */
 export interface PublicItemView {
   item: Pick<ItemSummary, "id" | "asset_code" | "label" | "equipment_name" | "category" | "status" | "condition"> & {
     holder: { id: string; name: string | null } | null;
     restricted_to: GovernanceRole[] | null;
+    self_serve: boolean;
   };
   /** You have it now. */
   yours: boolean;
-  /** It's out with someone else, and you may take it from them. */
-  canClaim: boolean;
+  /** Scanning lets you take it: the button's words, or why you can't (null when it's yours). */
+  take: { allowed: true; label: string } | { allowed: false; reason: string } | null;
   /** Restricted kit you can't have; why, in words. */
   restricted: string | null;
 }
 
-export function toPublicView(item: ItemSummary, viewer: { id: string; role: GovernanceRole | null }): PublicItemView {
+export function toPublicView(item: ItemSummary, viewer: TakeActor, bookings: readonly TakeBooking[] = [], now: Date = new Date()): PublicItemView {
   const restrictedTo = normalizeRestriction(item.restricted_to ?? null);
   const holder = item.status === "on_loan" ? (item.holder ?? null) : null;
   const yours = holder?.id === viewer.id;
   const allowed = mayHold(restrictedTo, viewer.role);
+  const selfServe = Boolean(item.self_serve);
+  const plan = yours
+    ? null
+    : planTake(
+        {
+          status: item.status,
+          holder_member_id: holder?.id ?? null,
+          holder_name: holder?.name ?? null,
+          equipment_id: item.equipment_id,
+          equipment_name: item.equipment_name,
+          self_serve: selfServe,
+          restricted_to: restrictedTo,
+        },
+        viewer,
+        bookings,
+        now,
+      );
   return {
     item: {
       id: item.id,
@@ -702,11 +750,28 @@ export function toPublicView(item: ItemSummary, viewer: { id: string; role: Gove
       condition: item.condition,
       holder,
       restricted_to: restrictedTo,
+      self_serve: selfServe,
     },
     yours,
-    canClaim: item.status === "on_loan" && !yours && allowed,
+    take: plan ? (plan.ok ? { allowed: true, label: takeLabel(plan) } : { allowed: false, reason: plan.error }) : null,
     restricted: allowed ? null : restrictionError(item.equipment_name, restrictedTo),
   };
+}
+
+/** A member's own loans that are booked or out, as planTake reads them. */
+export async function readTakeBookings(supabase: SupabaseClient, memberId: string, equipmentId?: string): Promise<TakeBooking[]> {
+  let query = supabase
+    .from("equipment_requests")
+    .select("id, status, equipment_id, quantity, pickup_at")
+    .eq("member_id", memberId)
+    .in("status", ["booked", "approved"]);
+  if (equipmentId) query = query.eq("equipment_id", equipmentId);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as { id: string; status: string; equipment_id: string; quantity: number; pickup_at: string | null }[];
+  if (!rows.length) return [];
+  const counts = await itemsOutByRequest(supabase, rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, itemsOut: counts.get(r.id)?.length ?? 0 }));
 }
 
 /** An item by its tag, with its type and loan; null if the tag isn't registered. */
@@ -817,12 +882,15 @@ export async function applyItemAction(
     const { data: row } = await supabase
       .from("equipment_items")
       .select(
-        "id, equipment_id, asset_code, label, status, condition, loan_request_id, holder_member_id, updated_at, equipment:equipment_id(name, restricted_to)",
+        "id, equipment_id, asset_code, label, status, condition, loan_request_id, holder_member_id, updated_at, equipment:equipment_id(name, restricted_to, self_serve)",
       )
       .eq("id", itemId)
       .maybeSingle();
     if (!row) return { ok: false, status: 404, error: "That item isn't registered." };
-    const type = one((row as unknown as { equipment: { name: string; restricted_to?: GovernanceRole[] | null } | null }).equipment);
+    const type = one(
+      (row as unknown as { equipment: { name: string; restricted_to?: GovernanceRole[] | null; self_serve?: boolean | null } | null })
+        .equipment,
+    );
     const item = {
       ...(row as unknown as EquipmentItem),
       equipment_name: type?.name ?? "kit",
@@ -835,7 +903,11 @@ export async function applyItemAction(
     const recipient =
       input.action === "hand_out" || input.action === "transfer" ? await readRecipient(supabase, input.toMemberId) : undefined;
 
-    const plan = planAction(item, input, opts.at, request, { restrictedTo: type?.restricted_to ?? null, recipient });
+    const plan = planAction(item, input, opts.at, request, {
+      restrictedTo: type?.restricted_to ?? null,
+      recipient,
+      selfServe: Boolean(type?.self_serve),
+    });
     if (!plan.ok) return { ok: false, status: plan.status, error: plan.error };
     if (plan.noop) {
       const summary = await summaryById(supabase, item.id);
@@ -922,7 +994,14 @@ async function readRecipient(supabase: SupabaseClient, memberId: string): Promis
     .is("revoked_at", null)
     .maybeSingle();
   if (!data) return null;
-  return { id: data.id as string, name: (data.full_name as string | null) ?? null, role: (data.governance_role as GovernanceRole | null) ?? null };
+  const role = (data.governance_role as GovernanceRole | null) ?? null;
+  let handlesKit = role !== null;
+  if (!handlesKit) {
+    // Granted kit handling by a principal (kit_handlers); unknown counts as no.
+    const { data: grant } = await supabase.from("kit_handlers").select("member_id").eq("member_id", memberId).maybeSingle();
+    handlesKit = Boolean(grant);
+  }
+  return { id: data.id as string, name: (data.full_name as string | null) ?? null, role, handlesKit };
 }
 
 async function readLoanRequest(supabase: SupabaseClient, requestId: string, itemId: string): Promise<LoanRequestContext | null> {

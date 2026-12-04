@@ -34,9 +34,11 @@ import { keepPageOffline } from "@/lib/keepOffline";
 import { LENDER_KEEP_MS, readLenderSnapshot, storeLenderSnapshot } from "@/lib/kitOffline";
 import { looksOffline } from "@/lib/kitScan";
 import { KitLenderProvider } from "./kit/KitLender";
-import { HandoverButton, ItemLinkOpener, KitScanBar, TaggedItemsList } from "./kit/KitControls";
+import { ItemLinkOpener, KitScanBar, TaggedItemsList } from "./kit/KitControls";
 import { MemberPicker, type PickedMember } from "./kit/MemberPicker";
 import { MemberScan } from "./kit/MemberScan";
+import { AvailabilityGrid } from "./kit/AvailabilityGrid";
+import { openAvailability, slotLabel } from "@/lib/kitSlots";
 import { ReportSummary, ResolveReportForm } from "./kit/ConditionReports";
 import {
   MAX_DESCRIPTION,
@@ -186,6 +188,8 @@ interface ItemDraft {
   condition: EquipmentCondition;
   /** Who may take it out. "custom" is a restriction set some other way, left as it is. */
   restriction: RestrictionPreset | "custom";
+  /** Grab-and-go: walk leaders scan it to take it, no booking. */
+  selfServe: boolean;
 }
 
 const BLANK_ITEM: ItemDraft = {
@@ -196,6 +200,7 @@ const BLANK_ITEM: ItemDraft = {
   available: 2,
   condition: "good",
   restriction: "anyone",
+  selfServe: false,
 };
 
 interface BookingDraft {
@@ -204,6 +209,8 @@ interface BookingDraft {
   at: string;
   location: string;
   with: PickedMember | null;
+  /** The borrower's slot picked from the grid, or null for a time typed in. */
+  slot: string | null;
 }
 
 /** Tagged kit in your hands, from GET /api/equipment/items/held. */
@@ -222,6 +229,8 @@ interface BorrowDraft {
   end: string;
   purpose: string;
   eventSuuId: string;
+  /** The 15-minute slots they could meet in to collect it. */
+  availability: string[];
 }
 
 interface ReportDraft {
@@ -481,12 +490,13 @@ export function EquipmentPortal({
         endDate: borrow.end,
         purpose: borrow.purpose,
         eventSuuId: borrow.eventSuuId || undefined,
+        availability: borrow.availability,
       },
       "Couldn't send the request",
     );
     setBusy(false);
     if (!data) return;
-    setMsg({ type: "success", text: `Asked to borrow ${borrow.item.name}` });
+    setMsg({ type: "success", text: `Asked for ${borrow.item.name}. The committee will pick one of your times.` });
     setBorrow(null);
     selectTab("my_requests");
     void load();
@@ -527,6 +537,7 @@ export function EquipmentPortal({
       at: request.pickup_at ? toLocalInput(request.pickup_at) : nextHalfHour(),
       location: request.pickup_location ?? "",
       with: request.pickup_with ?? null,
+      slot: request.pickup_at && request.availability?.includes(request.pickup_at) ? request.pickup_at : null,
     });
   }
 
@@ -595,6 +606,7 @@ export function EquipmentPortal({
         condition: itemDraft.condition,
         // A restriction set some other way is left alone.
         ...(itemDraft.restriction === "custom" ? {} : { restrictedTo: RESTRICTION_PRESETS[itemDraft.restriction] }),
+        selfServe: itemDraft.selfServe,
       },
       itemDraft.id ? "Couldn't save the changes" : "Couldn't add the item",
     );
@@ -657,7 +669,7 @@ export function EquipmentPortal({
 
   function openBorrow(item: Equipment) {
     const start = localToday();
-    setBorrow({ item, quantity: 1, start, end: start, purpose: "", eventSuuId: "" });
+    setBorrow({ item, quantity: 1, start, end: start, purpose: "", eventSuuId: "", availability: [] });
     if (walks === null) {
       setWalks([]);
       fetch("/api/events")
@@ -760,6 +772,7 @@ export function EquipmentPortal({
   return (
     <KitLenderProvider
       enabled={scans}
+      selfId={memberId}
       canDelete={isPrincipal}
       equipment={items}
       requests={requests}
@@ -899,6 +912,7 @@ export function EquipmentPortal({
                       available: item.available_quantity,
                       condition: item.condition,
                       restriction: restrictionPreset(item.restricted_to),
+                      selfServe: Boolean(item.self_serve),
                     })
                   }
                 />
@@ -972,7 +986,6 @@ export function EquipmentPortal({
                       </>
                     ) : request.status === "booked" ? (
                       <>
-                        <HandoverButton request={request} />
                         <button type="button" className="kit-btn" disabled={busy} onClick={() => openBooking(request)}>
                           Move
                         </button>
@@ -980,7 +993,7 @@ export function EquipmentPortal({
                           type="button"
                           className="kit-btn"
                           disabled={busy}
-                          title="For kit without tags: it's been handed over"
+                          title="For kit without tags. Tagged kit: they scan each item to take it."
                           onClick={() => updateStatus(request, "approved")}
                         >
                           Handed over
@@ -991,7 +1004,6 @@ export function EquipmentPortal({
                       </>
                     ) : request.status === "approved" ? (
                       <>
-                        <HandoverButton request={request} />
                         <button type="button" className="kit-btn" disabled={busy} onClick={() => checkIn(request)}>
                           Check in
                         </button>
@@ -1021,7 +1033,6 @@ export function EquipmentPortal({
                     today={today}
                     actions={
                       <>
-                        <HandoverButton request={loan} />
                         <button type="button" className="kit-btn" disabled={busy} onClick={() => checkIn(loan)}>
                           Check in
                         </button>
@@ -1122,8 +1133,11 @@ export function EquipmentPortal({
 
       {borrow && (
         <Sheet onClose={() => setBorrow(null)} labelledBy="borrow-sheet">
-          <h3 id="borrow-sheet">Borrow {borrow.item.name}</h3>
-          <p>A committee member will book a time and place to meet you and hand it over.</p>
+          <h3 id="borrow-sheet">Book {borrow.item.name}</h3>
+          <p>
+            Mark when you could collect it over the next two weeks. Every committee member is told, and one of them picks a
+            15-minute slot to meet you. You scan the kit to take it then.
+          </p>
           <form className="kit-form" onSubmit={submitBorrow}>
             {borrow.item.available_quantity > 1 && (
               <Field label={`How many (up to ${borrow.item.available_quantity})`}>
@@ -1181,11 +1195,14 @@ export function EquipmentPortal({
                 required
               />
             </Field>
+            <FieldGroup label="When could you collect it?">
+              <AvailabilityGrid mode="mark" value={borrow.availability} onChange={(availability) => setBorrow({ ...borrow, availability })} />
+            </FieldGroup>
             <div className="modal-actions">
               <button type="button" className="kit-btn" onClick={() => setBorrow(null)}>
                 Cancel
               </button>
-              <button type="submit" className="kit-btn primary" disabled={busy}>
+              <button type="submit" className="kit-btn primary" disabled={busy || borrow.availability.length === 0}>
                 {busy ? "Sending…" : "Send request"}
               </button>
             </div>
@@ -1238,6 +1255,17 @@ export function EquipmentPortal({
                 {itemDraft.restriction === "custom" && <option value="custom">As set now</option>}
               </select>
             </Field>
+            <label className="kit-check">
+              <input
+                type="checkbox"
+                checked={itemDraft.selfServe}
+                onChange={(e) => setItemDraft({ ...itemDraft, selfServe: e.target.checked })}
+              />
+              <span>
+                Grab and go: walk leaders scan it to take it, and pass it between themselves. No booking. For radios and
+                first-aid kits.
+              </span>
+            </label>
             {/drone/i.test(itemDraft.name) && (
               <p className="kit-field-hint">Drones are always principals only, whatever is chosen here.</p>
             )}
@@ -1374,17 +1402,27 @@ export function EquipmentPortal({
           <h3 id="booking-sheet">{booking.request.status === "booked" ? "Move the pickup" : "Book a pickup"}</h3>
           <p>
             {booking.request.member?.full_name ?? "The member"} asked for {booking.request.quantity}×{" "}
-            {booking.request.equipment?.name ?? "kit"}, {formatRange(booking.request.start_date, booking.request.end_date)}. Say
-            when and where to meet them; they&apos;re told straight away.
+            {booking.request.equipment?.name ?? "kit"}, {formatRange(booking.request.start_date, booking.request.end_date)}. Pick
+            one of their times and say where; they&apos;re told straight away, and scan the kit to take it when you meet.
           </p>
           <form className="kit-form" onSubmit={submitBooking}>
+            {booking.request.availability?.length ? (
+              <FieldGroup label="When they're free">
+                <AvailabilityGrid
+                  mode="pick"
+                  available={openAvailability(booking.request.availability)}
+                  value={booking.slot}
+                  onChange={(slot) => setBooking({ ...booking, slot, at: toLocalInput(slot) })}
+                />
+              </FieldGroup>
+            ) : null}
             <div className="kit-form-row">
-              <Field label="When">
+              <Field label={booking.request.availability?.length ? "Or another time" : "When"}>
                 <input
                   type="datetime-local"
                   value={booking.at}
                   step={300}
-                  onChange={(e) => setBooking({ ...booking, at: e.target.value })}
+                  onChange={(e) => setBooking({ ...booking, at: e.target.value, slot: null })}
                   required
                 />
               </Field>
@@ -1616,6 +1654,7 @@ function ItemRow({
           </span>
         )}
         {restricted && <span className="kit-tag is-restricted">{restricted}</span>}
+        {item.self_serve && <span className="kit-tag">Scan to take</span>}
       </span>
       {item.description && !open && <span className="kit-item-desc">{item.description}</span>}
     </>
@@ -1656,6 +1695,10 @@ function ItemRow({
       </span>
       {isPrincipal ? (
         <ChevronRight className="kit-item-chevron" size={18} aria-hidden="true" />
+      ) : item.self_serve ? (
+        <span className="kit-item-hint" title="Walk leaders scan the tag to take it; no booking needed.">
+          Walk leaders scan it
+        </span>
       ) : onBorrow ? (
         <button
           type="button"
@@ -1664,7 +1707,7 @@ function ItemRow({
           title={mayBorrow ? undefined : `${restricted ?? "Restricted"}: ask a principal if you need it.`}
           onClick={onBorrow}
         >
-          Borrow
+          Book
         </button>
       ) : null}
     </li>
@@ -1715,8 +1758,21 @@ function RequestRow({
         {request.status === "booked" && pickupLine(request) && (
           <p className="kit-request-pickup">
             <span className="kit-request-pickup-label">Pickup</span> {pickupLine(request)}
+            {view === "mine" && <> · scan each item to take it</>}
           </p>
         )}
+        {request.status === "pending" && (() => {
+          const free = openAvailability(request.availability);
+          if (!request.availability?.length) return null;
+          return (
+            <p className="kit-request-pickup">
+              <span className="kit-request-pickup-label">Free</span>{" "}
+              {free.length
+                ? `${free.length} × 15 min, from ${slotLabel(free[0])}`
+                : "all the times given have passed"}
+            </p>
+          );
+        })()}
         {request.purpose && <p className="kit-request-purpose">{request.purpose}</p>}
         {request.notes && <p className="kit-request-note">{request.notes}</p>}
         {children}
@@ -1737,6 +1793,16 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+
+/** A labelled group for a control that isn't one input (a <label> would forward taps to its first button). */
+function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="kit-field" role="group" aria-label={label}>
+      <span>{label}</span>
+      {children}
+    </div>
   );
 }
 

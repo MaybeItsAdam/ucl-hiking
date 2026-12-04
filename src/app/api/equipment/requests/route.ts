@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { can, profileOf } from "@/lib/access";
 import { itemsOutByRequest } from "@/lib/equipmentItems";
 import { holdsStock, mayHold, restrictionError } from "@/lib/kitCustody";
-import { canHandleKit } from "@/lib/kitHandlers";
+import { canHandleKit, kitHandlerIds } from "@/lib/kitHandlers";
+import { parseAvailability, slotLabel } from "@/lib/kitSlots";
+import { notify } from "@/lib/notify";
 import { getCurrentMember } from "@/lib/session";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 
@@ -94,7 +96,7 @@ export async function POST(request: Request) {
 
   if (!can(profile, "request_equipment")) {
     return NextResponse.json(
-      { error: "Taster members cannot file borrowing requests. Standard or Explorer membership required." },
+      { error: "Booking kit is for explorers, walk leaders and the committee." },
       { status: 403 },
     );
   }
@@ -107,6 +109,7 @@ export async function POST(request: Request) {
     endDate?: unknown;
     purpose?: unknown;
     eventSuuId?: unknown;
+    availability?: unknown;
   };
 
   try {
@@ -133,6 +136,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "End date must be on or after start date" }, { status: 400 });
   }
 
+  // When they could meet to collect it: the committee picks one of these.
+  const availability = parseAvailability(body.availability);
+  if (!availability.ok) return NextResponse.json({ error: availability.error }, { status: 400 });
+
   if (!isSupabaseConfigured()) {
     if (process.env.NODE_ENV !== "production") {
       const { createDevEquipmentRequest } = await import("@/lib/dev-store");
@@ -145,7 +152,7 @@ export async function POST(request: Request) {
   const supabase = getSupabaseAdmin();
   const { data: item, error: itemError } = await supabase
     .from("equipment")
-    .select("id, name, available_quantity, restricted_to")
+    .select("id, name, available_quantity, restricted_to, self_serve")
     .eq("id", equipmentId)
     .single();
 
@@ -157,6 +164,14 @@ export async function POST(request: Request) {
   // preview counts as the role previewed, so the check is what they'd see.
   if (!mayHold(item.restricted_to, member.governance_role)) {
     return NextResponse.json({ error: restrictionError(item.name, item.restricted_to) }, { status: 403 });
+  }
+
+  // Radios and first-aid kits aren't booked: a walk leader scans one to take it.
+  if (item.self_serve) {
+    return NextResponse.json(
+      { error: `${item.name} isn't booked: a walk leader scans it to take it. Ask a walk leader or a committee member.` },
+      { status: 409 },
+    );
   }
 
   if (eventSuuId) {
@@ -181,6 +196,7 @@ export async function POST(request: Request) {
       end_date: endDate,
       purpose,
       status: "pending",
+      availability: availability.slots,
       // Only when set, so a borrow still works before the column's migration has run.
       ...(eventSuuId ? { event_suu_id: eventSuuId } : {}),
     })
@@ -197,6 +213,16 @@ export async function POST(request: Request) {
     target_type: "equipment_requests",
     target_id: data.id,
     metadata: { equipment_id: equipmentId, quantity, start_date: startDate, end_date: endDate, event: eventSuuId },
+  });
+
+  // Every committee member hears, and whoever is free picks a time.
+  const slots = availability.slots;
+  const committee = (await kitHandlerIds(supabase)).filter((id) => id !== member.id);
+  await notify(committee, {
+    kind: "kit",
+    title: `Kit booking: ${member.full_name ?? "a member"} wants ${quantity > 1 ? `${quantity} × ` : ""}${item.name}`,
+    body: `Free ${slots.length} time${slots.length === 1 ? "" : "s"} from ${slotLabel(slots[0])}. Pick one to meet them.`,
+    url: "/portal/equipment",
   });
 
   return NextResponse.json({ ok: true, request: data });

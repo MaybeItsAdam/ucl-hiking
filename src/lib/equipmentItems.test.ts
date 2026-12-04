@@ -225,22 +225,43 @@ describe("planAction: custody", () => {
     expect(!plan.ok && plan.error).toMatch(/booked/);
   });
 
-  it("checks an item straight out of storage to someone (the shortcut)", () => {
+  it("checks grab-and-go kit straight out of storage to someone (the shortcut)", () => {
     const plan = planAction(tent, { action: "hand_out", toMemberId: ADA }, AT, null, {
       recipient: { id: ADA, name: "Ada", role: null },
+      selfServe: true,
     });
     expect(plan).toMatchObject({ ok: true, noop: false, patch: { status: "on_loan", holder_member_id: ADA } });
     expect(plan.ok && !plan.noop && plan.event).toMatchObject({ action: "check_out", to_member_id: ADA });
     const out = planAction({ ...tent, status: "on_loan" }, { action: "hand_out", toMemberId: ADA }, AT, null, {
       recipient: { id: ADA, name: "Ada", role: null },
+      selfServe: true,
     });
     expect(out).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("won't hand booked kit to a member without a booking, but the committee can take it", () => {
+    const toMember = planAction(tent, { action: "hand_out", toMemberId: ADA }, AT, null, {
+      recipient: { id: ADA, name: "Ada", role: null },
+    });
+    expect(toMember).toMatchObject({ ok: false, status: 409 });
+    expect(!toMember.ok && toMember.error).toMatch(/has to be booked/);
+    expect(
+      planAction(tent, { action: "hand_out", toMemberId: BEN }, AT, null, {
+        recipient: { id: BEN, name: "Ben", role: "committee", handlesKit: true },
+      }),
+    ).toMatchObject({ ok: true });
+    const withAda = { ...tent, status: "on_loan" as const, loan_request_id: "r1", holder_member_id: ADA };
+    const pass = planAction(withAda, { action: "transfer", toMemberId: "c" }, AT, null, {
+      recipient: { id: "c", name: "Cat", role: null },
+    });
+    expect(!pass.ok && pass.error).toMatch(/Only radios and first-aid kits/);
   });
 
   it("records a pass from one member to another, keeping the loan", () => {
     const withAda = { ...tent, status: "on_loan" as const, loan_request_id: "r1", holder_member_id: ADA };
     const plan = planAction(withAda, { action: "transfer", toMemberId: BEN }, AT, null, {
       recipient: { id: BEN, name: "Ben", role: null },
+      selfServe: true,
     });
     expect(plan).toMatchObject({ ok: true, noop: false, patch: { holder_member_id: BEN } });
     expect(plan.ok && !plan.noop && plan.patch).not.toHaveProperty("loan_request_id");
@@ -266,7 +287,7 @@ describe("planAction: custody", () => {
 
   it("keeps restricted kit to the roles allowed, on every way out", () => {
     const committeeMember = { id: BEN, name: "Ben", role: "committee" as const };
-    const principal = { id: ADA, name: "Ada", role: "principal" as const };
+    const principal = { id: ADA, name: "Ada", role: "principal" as const, handlesKit: true };
 
     const handOut = planAction(drone, { action: "hand_out", toMemberId: BEN }, AT, null, { ...principalsOnly, recipient: committeeMember });
     expect(handOut).toMatchObject({ ok: false, status: 403 });

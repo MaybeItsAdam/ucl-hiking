@@ -72,6 +72,21 @@ export async function requireMember(): Promise<
   return { ok: true, member, handlesKit: await canHandleKit(member), supabase: getSupabaseAdmin() };
 }
 
+/** The signed-in member as planTake (lib/kitCustody) reads them. */
+export function takeActorOf(auth: { member: Member; handlesKit: boolean }): {
+  id: string;
+  role: Member["governance_role"];
+  isWalkLeader: boolean;
+  handlesKit: boolean;
+} {
+  return {
+    id: auth.member.id,
+    role: auth.member.governance_role,
+    isWalkLeader: Boolean(auth.member.is_walk_leader),
+    handlesKit: auth.handlesKit,
+  };
+}
+
 export async function readJson(request: Request): Promise<{ ok: true; body: unknown } | { ok: false; response: NextResponse }> {
   try {
     return { ok: true, body: await request.json() };

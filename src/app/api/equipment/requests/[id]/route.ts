@@ -214,7 +214,7 @@ export async function PATCH(
       body:
         target === "booked" && booking
           ? `${pickupTime.format(new Date(booking.pickupAt))}${booking.pickupLocation ? ` at ${booking.pickupLocation}` : ""}` +
-            `${withName ? `, with ${withName}` : ""}.`
+            `${withName ? `, with ${withName}` : ""}. Scan each item with your phone to take it when you meet.`
           : notes || "Ask a committee member if you'd like to know why.",
       url: "/portal/equipment",
     });
@@ -224,7 +224,7 @@ export async function PATCH(
     await notify([booking.pickupWithId!], {
       kind: "kit",
       title: `Kit pickup: ${req.member?.full_name ?? "a member"}`,
-      body: `${pickupTime.format(new Date(booking.pickupAt))}${booking.pickupLocation ? ` at ${booking.pickupLocation}` : ""}: hand over ${eqItem.name}.`,
+      body: `${pickupTime.format(new Date(booking.pickupAt))}${booking.pickupLocation ? ` at ${booking.pickupLocation}` : ""}: bring ${eqItem.name}; they scan it to take it.`,
       url: "/portal/equipment",
     });
   }

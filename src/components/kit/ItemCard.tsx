@@ -262,6 +262,24 @@ export function ItemCard({ view }: { view: ItemView }) {
       )}
 
       <div className="kit-card-actions" role="group" aria-label="Actions">
+        {kit.selfId && online && item.status !== "maintenance" && holder?.id !== kit.selfId && (
+          <button
+            type="button"
+            className="kit-btn"
+            disabled={busy}
+            title="Scan to hold: down as with you, no booking"
+            onClick={() =>
+              void run(
+                item.status === "on_loan"
+                  ? { action: "transfer", toMemberId: kit.selfId!, notes: "Taken by a committee member" }
+                  : { action: "hand_out", toMemberId: kit.selfId!, purpose: "Taken by a committee member" },
+                `${name} is down as being with you now.`,
+              )
+            }
+          >
+            Take it myself
+          </button>
+        )}
         {canCheckIn && (
           <button type="button" className={`kit-btn${panel === "check_in" ? " is-open" : " primary"}`} disabled={busy} onClick={() => open("check_in")}>
             Check in
@@ -272,12 +290,13 @@ export function ItemCard({ view }: { view: ItemView }) {
             Hand over
           </button>
         )}
-        {canHandOver && online && (
+        {/* Only grab-and-go kit goes to a member without a booking (lib/kitCustody). */}
+        {canHandOver && online && item.self_serve && (
           <button type="button" className={`kit-btn${panel === "hand_out" ? " is-open" : ""}`} disabled={busy} onClick={() => open("hand_out")}>
             Hand to someone
           </button>
         )}
-        {item.status === "on_loan" && online && (
+        {item.status === "on_loan" && online && item.self_serve && (
           <button type="button" className={`kit-btn${panel === "transfer" ? " is-open" : ""}`} disabled={busy} onClick={() => open("transfer")}>
             Pass to someone
           </button>

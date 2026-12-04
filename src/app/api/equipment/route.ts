@@ -71,6 +71,7 @@ export async function POST(request: Request) {
     availableQuantity?: unknown;
     condition?: unknown;
     restrictedTo?: unknown;
+    selfServe?: unknown;
   };
   try {
     body = await request.json();
@@ -93,6 +94,8 @@ export async function POST(request: Request) {
   // restrictions never clears one. (Drones stay principals-only whatever is
   // sent; a trigger on the table holds that rule.)
   const restriction = "restrictedTo" in body ? { restricted_to: normalizeRestriction(body.restrictedTo) } : {};
+  // Grab-and-go (radios, first-aid kits): likewise only when sent.
+  if (typeof body.selfServe === "boolean") Object.assign(restriction, { self_serve: body.selfServe });
 
   if (!isSupabaseConfigured()) {
     if (process.env.NODE_ENV !== "production") {

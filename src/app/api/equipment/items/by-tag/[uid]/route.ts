@@ -1,5 +1,5 @@
-import { lookupByTag, normalizeTagUid, toPublicView } from "@/lib/equipmentItems";
-import { json, requireMember } from "../../lender";
+import { lookupByTag, readTakeBookings, normalizeTagUid, toPublicView } from "@/lib/equipmentItems";
+import { json, requireMember, takeActorOf } from "../../lender";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +20,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ uid
     const found = await lookupByTag(auth.supabase, uid);
     if (!found) return json({ unregistered: true, uid }, 404);
     if (auth.handlesKit) return json(found);
-    return json(toPublicView(found.item, { id: auth.member.id, role: auth.member.governance_role }));
+    const bookings = await readTakeBookings(auth.supabase, auth.member.id, found.item.equipment_id).catch(() => []);
+    return json(toPublicView(found.item, takeActorOf(auth), bookings));
   } catch (err) {
     console.error(`[equipment/items] tag lookup failed: ${err instanceof Error ? err.message : String(err)}`);
     return json({ error: "Failed to look up the tag" }, 500);

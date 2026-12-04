@@ -33,3 +33,18 @@ export async function canHandleKit(member: Member): Promise<boolean> {
   if (member.is_preview || !isSupabaseConfigured()) return false;
   return (await isGrantedKitHandler(getSupabaseAdmin(), member.id)) === true;
 }
+
+/**
+ * Everyone who handles kit: committee, principals and admins by role, and
+ * anyone granted it. The people told about a new booking request.
+ */
+export async function kitHandlerIds(supabase: SupabaseClient): Promise<string[]> {
+  const [{ data: roles }, { data: grants, error }] = await Promise.all([
+    supabase.from("members").select("id").not("governance_role", "is", null).is("revoked_at", null),
+    supabase.from("kit_handlers").select("member_id"),
+  ]);
+  if (error && !isMissingKitHandlers(error)) console.error(`[kit-handlers] list failed: ${error.message}`);
+  const ids = new Set<string>((roles ?? []).map((r) => r.id as string));
+  for (const g of grants ?? []) ids.add(g.member_id as string);
+  return [...ids];
+}

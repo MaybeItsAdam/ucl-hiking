@@ -16,7 +16,9 @@ export const SITE_HOST = new URL(SITE_URL).host;
 export const SITE_NAME = "UCL Hiking Club";
 
 /** The app on the stores (also in the home page's structured data). */
-export const APP_STORE_URL = "https://apps.apple.com/gb/app/ucl-hiking-club/id6808703192";
+/** The App Store's id for the iOS app (Smart App Banner, app-store links). */
+export const APP_STORE_ID = "6808703192";
+export const APP_STORE_URL = `https://apps.apple.com/gb/app/ucl-hiking-club/id${APP_STORE_ID}`;
 export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=org.uclhiking.app";
 
 /** Vercel preview builds are never indexed. Production serves several hosts; robots.ts sorts those out. */

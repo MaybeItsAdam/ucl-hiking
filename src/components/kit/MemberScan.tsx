@@ -14,8 +14,10 @@ type Found = PublicItemView & { ok?: boolean; message?: string };
 
 /**
  * Scanning for any member: hold the phone to a tag to see what it is and who
- * has it, and, when someone has just passed it to you, confirm "I've got it".
- * Kit handlers get the full scanner (KitLender) instead.
+ * has it, and take it if you may (scan to hold; lib/kitCustody planTake): a
+ * walk leader takes a radio or first-aid kit off the shelf or from whoever
+ * has it, and a borrower takes booked kit at their pickup. Kit handlers get
+ * the full scanner (KitLender) instead.
  *
  * `itemId` opens straight on an item (a link to it, or a tag that carries one).
  */
@@ -173,27 +175,33 @@ export function MemberScan({ itemId, onClaimed }: { itemId?: string | null; onCl
         <p className="kit-card-lede">Hold your phone to the tag on any piece of club kit to see what it is and who has it.</p>
       )}
 
-      {found && item && item.status === "on_loan" && !found.yours && (
+      {found && item && !found.yours && found.take && (
         <div className="kit-card-panel">
-          {found.canClaim ? (
+          {found.take.allowed ? (
             <>
               <p className="kit-card-empty">
-                Has {item.holder?.name ?? "someone"} just given you this? Confirm it, so the club knows it&apos;s with you now.
+                {item.status === "on_loan"
+                  ? `Taking it from ${item.holder?.name ?? "whoever has it"}? Scanning is the handover: it'll be down as with you.`
+                  : item.self_serve
+                    ? "Take it off the shelf. It'll be down as with you until you pass it on or give it back."
+                    : "This is your booked pickup. Take it, and bring it back to a committee member when you're done."}
               </p>
               <div className="kit-card-submit">
                 <button type="button" className="kit-btn primary" disabled={claiming} onClick={() => void claim()}>
-                  {claiming ? "Saving…" : "I've got it now"}
+                  {claiming ? "Saving…" : found.take.label}
                 </button>
               </div>
             </>
           ) : (
-            found.restricted && <p className="kit-card-empty">{found.restricted}</p>
+            <p className="kit-card-empty">{found.take.reason}</p>
           )}
         </div>
       )}
-      {found && item && item.status !== "on_loan" && (
+      {found && item && found.yours && (
         <p className="kit-card-empty">
-          It&apos;s in storage. To borrow it, ask from the Equipment page and a committee member will arrange to meet you.
+          {item.self_serve
+            ? "It's with you. To pass it on, have the next walk leader scan it; or give it back to a committee member."
+            : "It's with you. Bring it back to a committee member, who checks it into storage."}
         </p>
       )}
 

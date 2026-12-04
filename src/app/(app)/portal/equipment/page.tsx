@@ -11,9 +11,11 @@ export const metadata: Metadata = {
 
 /**
  * Every member can open this page: anyone can scan a kit tag to see what it
- * is and who has it, and confirm they've been passed it. Borrowing is for
- * explorers and committee; booking pickups and moving kit in and out of
- * storage for the committee, principals and anyone granted kit handling.
+ * is and who has it, and take it if they may (walk leaders: radios and
+ * first-aid kits; borrowers: their booked kit at the pickup). Booking is for
+ * explorers, walk leaders and committee; picking pickup times and checking
+ * kit into storage for the committee, principals and anyone granted kit
+ * handling.
  * The Equipment tab itself still shows only for borrowers and kit handlers
  * (lib/app-pages); everyone else arrives here from a kit notification or a tag.
  */

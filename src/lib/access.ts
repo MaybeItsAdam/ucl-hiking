@@ -71,8 +71,10 @@ export function can(profile: AccessProfile, capability: Capability): boolean {
     // The Club tab: broadcasts, stats, money and the handbook.
     case "manage_club":
       return governanceRole !== null;
+    // Booked kit (everything but radios and first-aid kits): explorers, walk
+    // leaders and the committee ask for it and a committee member picks a time.
     case "request_equipment":
-      return membershipTier === "explorer" || governanceRole === "committee";
+      return membershipTier === "explorer" || isWalkLeader || governanceRole === "committee";
   }
 }
 

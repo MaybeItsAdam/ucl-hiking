@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { parseAppLink } from "@/lib/appLinks";
 import { KIT_LINK_PATH, parseKitLink } from "@/lib/kitTag";
 import { msSinceInAppTag } from "@/lib/nfc";
 
@@ -22,6 +23,9 @@ const FOLLOWED_KEY = "hiking:followed-launch-url";
  * app's own reader lets go of it, which would fire its link here right after
  * an in-app scan of the same tag; links that soon after an in-app read are
  * ignored, since the scanner has already shown the item.
+ *
+ * Any other link to a page the app claims (lib/appLinks: the homepage, the
+ * portal, account, walks) is followed as the same path in the app.
  */
 export function KitLinkBridge() {
   const router = useRouter();
@@ -31,10 +35,15 @@ export function KitLinkBridge() {
     let active = true;
 
     function follow(rawUrl: string | undefined) {
-      const id = rawUrl ? parseKitLink(rawUrl, [window.location.host]) : null;
-      if (!active || !id) return;
-      if (msSinceInAppTag() < IN_APP_ECHO_MS) return;
-      router.push(`${KIT_LINK_PATH}/${id}`);
+      if (!active || !rawUrl) return;
+      const id = parseKitLink(rawUrl, [window.location.host]);
+      if (id) {
+        if (msSinceInAppTag() < IN_APP_ECHO_MS) return;
+        router.push(`${KIT_LINK_PATH}/${id}`);
+        return;
+      }
+      const path = parseAppLink(rawUrl, [window.location.host]);
+      if (path && path !== `${window.location.pathname}${window.location.search}${window.location.hash}`) router.push(path);
     }
 
     const listener = App.addListener("appUrlOpen", ({ url }) => follow(url));

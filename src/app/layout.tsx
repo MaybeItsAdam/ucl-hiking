@@ -3,8 +3,9 @@ import { NativeAuthBridge } from "@/components/NativeAuthBridge";
 import { KitLinkBridge } from "@/components/KitLinkBridge";
 import { NativeSystemBars } from "@/components/NativeSystemBars";
 import { OfflineBanner } from "@/components/OfflineBanner";
+import { OpenInAppBanner } from "@/components/OpenInAppBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
-import { IS_PREVIEW, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { APP_STORE_ID, IS_PREVIEW, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -16,6 +17,8 @@ export const metadata: Metadata = {
   title: "UCL Hiking Club — London out, wild in",
   description: "Weekend walks, mountain weekends and good company. Open to every UCL student.",
   applicationName: SITE_NAME,
+  // iOS Safari's Smart App Banner: "Open" when the app is installed, "Get" otherwise.
+  itunes: { appId: APP_STORE_ID },
   openGraph: { siteName: SITE_NAME, locale: "en_GB", type: "website" },
   twitter: { card: "summary_large_image" },
   // Previews never get indexed; ucl-hiking.vercel.app is kept out by robots.ts
@@ -48,6 +51,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <NativeAuthBridge />
         <KitLinkBridge />
         <NativeSystemBars />
+        <OpenInAppBanner />
         {children}
         <OfflineBanner />
         <ServiceWorker />

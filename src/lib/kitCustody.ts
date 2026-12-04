@@ -267,3 +267,129 @@ export function canRecordHandover(
     error: "The person taking it scans it to confirm they have it, or a committee member records the handover.",
   };
 }
+
+// ---------------------------------------------------------------------------
+// Scan to hold (migration 20261204000000_kit_scan_to_hold)
+// ---------------------------------------------------------------------------
+//
+// Holding a tagged item is what scanning it does. Who may take what:
+//
+// - Grab-and-go kit (equipment.self_serve: radios, first-aid kits): any walk
+//   leader scans it to take it, off the shelf or from whoever has it. These
+//   are the only items passed between members.
+// - Everything else is booked: a walk leader or explorer asks for it and marks
+//   when they're free, a committee member picks a slot, and at the meet the
+//   borrower scans each item to take it against that booking. It never passes
+//   to another member; it goes back to storage.
+// - The committee (anyone who handles kit) can scan any item to themselves, or
+//   check it into storage: a double role.
+// - Restricted kit only ever goes to the roles it's restricted to.
+
+/** How early before a booked pickup the borrower may scan the kit to take it. */
+export const PICKUP_EARLY_MS = 60 * 60 * 1000;
+
+export interface TakeActor {
+  id: string;
+  role: GovernanceRole | null;
+  isWalkLeader: boolean;
+  /** Committee and up, or granted kit handling. */
+  handlesKit: boolean;
+}
+
+export interface TakeItem {
+  status: string;
+  holder_member_id: string | null;
+  holder_name?: string | null;
+  equipment_id: string;
+  equipment_name: string;
+  self_serve: boolean;
+  restricted_to: readonly GovernanceRole[] | null;
+}
+
+/** One of the actor's own loans of this kind that is booked or out. */
+export interface TakeBooking {
+  id: string;
+  status: string;
+  equipment_id: string;
+  quantity: number;
+  /** Items already taken against it. */
+  itemsOut: number;
+  pickup_at: string | null;
+}
+
+export type TakePlan =
+  | { ok: true; action: "hand_out" | "transfer" }
+  | { ok: true; action: "check_out"; requestId: string }
+  | { ok: false; status: 403 | 409; error: string };
+
+const pickupWhen = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/London",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** What happens when this member scans this item to take it, or why they can't. */
+export function planTake(item: TakeItem, actor: TakeActor, bookings: readonly TakeBooking[], now: Date = new Date()): TakePlan {
+  const kit = item.equipment_name;
+  if (!mayHold(item.restricted_to, actor.role)) {
+    return { ok: false, status: 403, error: restrictionError(kit, item.restricted_to) };
+  }
+  const out = item.status === "on_loan";
+  if (out && item.holder_member_id === actor.id) return { ok: false, status: 409, error: "You already have this." };
+  if (item.status === "maintenance") {
+    return { ok: false, status: 409, error: `This ${kit} is marked for repair. A committee member will put it back once it's fixed.` };
+  }
+
+  if (actor.handlesKit) return { ok: true, action: out ? "transfer" : "hand_out" };
+
+  if (item.self_serve) {
+    if (!actor.isWalkLeader) {
+      return { ok: false, status: 403, error: `${kit} kit is for walk leaders to take. Ask a walk leader or a committee member.` };
+    }
+    return { ok: true, action: out ? "transfer" : "hand_out" };
+  }
+
+  if (out) {
+    return {
+      ok: false,
+      status: 409,
+      error: `This ${kit} is out with ${item.holder_name ?? "another member"}. It goes back to storage before anyone else takes it: only radios and first-aid kits are passed on.`,
+    };
+  }
+  const booking = bookings
+    .filter((b) => b.equipment_id === item.equipment_id && holdsStock(b.status) && b.itemsOut < b.quantity)
+    .sort((a, b) => (a.pickup_at ?? "").localeCompare(b.pickup_at ?? ""))[0];
+  if (!booking) {
+    return {
+      ok: false,
+      status: 409,
+      error: `${kit} has to be booked. Ask for it on the Equipment page; a committee member will pick a time to meet you, and you scan it then.`,
+    };
+  }
+  if (booking.status === "booked" && booking.pickup_at && Date.parse(booking.pickup_at) - PICKUP_EARLY_MS > now.getTime()) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Your pickup is ${pickupWhen.format(new Date(booking.pickup_at))}. Scan it when you meet the committee member.`,
+    };
+  }
+  return { ok: true, action: "check_out", requestId: booking.id };
+}
+
+/** The button for a take that's allowed. */
+export function takeLabel(plan: Extract<TakePlan, { ok: true }>): string {
+  return plan.action === "transfer" ? "I've got it now" : "Take it";
+}
+
+/**
+ * May this kit go from the committee into a member's hands without a booking
+ * (hand out, or pass on)? Grab-and-go kit, yes; anything else only to someone
+ * who handles kit (the committee taking it themselves).
+ */
+export function mayGoWithoutBooking(selfServe: boolean, recipientHandlesKit: boolean): boolean {
+  return selfServe || recipientHandlesKit;
+}

@@ -1,7 +1,7 @@
 import { can, profileOf } from "@/lib/access";
-import { lookupById, toPublicView } from "@/lib/equipmentItems";
+import { lookupById, readTakeBookings, toPublicView } from "@/lib/equipmentItems";
 import { getCurrentMember } from "@/lib/session";
-import { json, requireLender, requireMember } from "../lender";
+import { json, requireLender, requireMember, takeActorOf } from "../lender";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const found = await lookupById(auth.supabase, id);
     if (!found) return json({ error: "That item isn't registered." }, 404);
     if (auth.handlesKit) return json(found);
-    return json(toPublicView(found.item, { id: auth.member.id, role: auth.member.governance_role }));
+    const bookings = await readTakeBookings(auth.supabase, auth.member.id, found.item.equipment_id).catch(() => []);
+    return json(toPublicView(found.item, takeActorOf(auth), bookings));
   } catch (err) {
     console.error(`[equipment/items] lookup failed: ${err instanceof Error ? err.message : String(err)}`);
     return json({ error: "Failed to look up the item" }, 500);

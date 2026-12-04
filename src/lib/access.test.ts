@@ -35,10 +35,10 @@ describe("access model", () => {
     expect(isGovernanceRole("standard")).toBe(false);
   });
 
-  it("lets only explorers and committee borrow kit; principals lend it", () => {
+  it("lets explorers, walk leaders and committee book kit; principals lend it", () => {
     expect(can(profile("taster"), "request_equipment")).toBe(false);
     expect(can(profile("standard"), "request_equipment")).toBe(false);
-    expect(can(profile("standard", null, true), "request_equipment")).toBe(false);
+    expect(can(profile("standard", null, true), "request_equipment")).toBe(true);
     expect(can(profile("explorer"), "request_equipment")).toBe(true);
     expect(can(profile("standard", "committee"), "request_equipment")).toBe(true);
     expect(can(profile("standard", "principal"), "request_equipment")).toBe(false);

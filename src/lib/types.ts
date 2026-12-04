@@ -62,6 +62,8 @@ export interface Equipment {
    * anyone who can borrow. Drones are principals and admins only.
    */
   restricted_to?: GovernanceRole[] | null;
+  /** Grab-and-go (radios, first-aid kits): walk leaders scan it to take it; never booked. */
+  self_serve?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -99,6 +101,8 @@ export interface EquipmentRequest {
   pickup_with?: { id: string; full_name: string | null } | null;
   booked_by?: string | null;
   booked_at?: string | null;
+  /** The 15-minute slots (ISO starts) the borrower said they could meet in; the committee picks one. */
+  availability?: string[] | null;
   /** "direct": a committee member took it off the shelf to someone, with no request first. */
   origin?: "request" | "direct";
   created_at: string;

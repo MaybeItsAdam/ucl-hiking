@@ -4,7 +4,14 @@
       {
         "appIDs": ["6NQNU5YSC2.org.uclhiking.app"],
         "components": [
-          { "/": "/kit/*", "comment": "Kit tags (src/lib/kitTag.ts) open the item in the app" }
+          { "/": "/kit/*", "comment": "Kit tags (src/lib/kitTag.ts) open the item in the app" },
+          { "/": "/", "comment": "Club pages open in the app when it's installed (src/lib/appLinks.ts)" },
+          { "/": "/portal" },
+          { "/": "/portal/*" },
+          { "/": "/account" },
+          { "/": "/account/*" },
+          { "/": "/walks" },
+          { "/": "/walks/*" }
         ]
       }
     ]

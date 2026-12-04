@@ -123,6 +123,8 @@ interface KitContext {
   ) => Promise<Outcome>;
   /** Principals only: whether the item card offers "Delete item". */
   canDelete: boolean;
+  /** The signed-in member, for "Take it myself". */
+  selfId: string | null;
   /**
    * Delete a tagged item for good, freeing its tag (principals only; online
    * only, since it can't be undone). Resolves to an error message, or null.
@@ -202,6 +204,7 @@ function fromResult(data: Record<string, unknown>): Outcome {
 
 export function KitLenderProvider({
   enabled,
+  selfId = null,
   canDelete = false,
   equipment,
   requests,
@@ -211,6 +214,7 @@ export function KitLenderProvider({
   children,
 }: {
   enabled: boolean;
+  selfId?: string | null;
   canDelete?: boolean;
   equipment: Equipment[];
   requests: LenderRequest[];
@@ -223,6 +227,7 @@ export function KitLenderProvider({
   if (!enabled) return <>{children}</>;
   return (
     <KitLenderInner
+      selfId={selfId}
       canDelete={canDelete}
       equipment={equipment}
       requests={requests}
@@ -239,6 +244,7 @@ const NO_REPORTS: ConditionReport[] = [];
 function noop() {}
 
 function KitLenderInner({
+  selfId,
   canDelete,
   equipment,
   requests,
@@ -247,6 +253,7 @@ function KitLenderInner({
   onChanged,
   children,
 }: {
+  selfId: string | null;
   canDelete: boolean;
   equipment: Equipment[];
   requests: LenderRequest[];
@@ -722,6 +729,7 @@ function KitLenderInner({
       scanOp,
       commission,
       canDelete,
+      selfId,
       removeItem,
       flush,
       dismissFailures,
@@ -754,6 +762,7 @@ function KitLenderInner({
       scanOp,
       commission,
       canDelete,
+      selfId,
       removeItem,
       flush,
       dismissFailures,
