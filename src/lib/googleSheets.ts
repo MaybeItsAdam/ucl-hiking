@@ -19,10 +19,21 @@ export class SheetsError extends Error {}
 
 let cached: { token: string; expires: number; email: string } | null = null;
 
-function sheetsWif(): { provider: string; email: string } | null {
-  const provider = process.env.GCP_WIF_PROVIDER?.trim();
-  const email = process.env.GCP_WIF_SERVICE_ACCOUNT?.trim();
-  return provider && email ? { provider, email } : null;
+/**
+ * Keyless access (Workload Identity Federation: Vercel's OIDC token traded for
+ * a short-lived Google token) when it's configured and can work. It needs a
+ * Vercel token, which only exists on Vercel, so off Vercel (`pnpm dev`, which
+ * loads the production config) the key in GCP_SA_KEY is used instead when
+ * there is one. On Vercel a WIF failure is an error, never a silent fall back
+ * to the key, so a broken setup shows up rather than hiding.
+ */
+export function sheetsWif(env: Record<string, string | undefined> = process.env): { provider: string; email: string } | null {
+  const provider = env.GCP_WIF_PROVIDER?.trim();
+  const email = env.GCP_WIF_SERVICE_ACCOUNT?.trim();
+  if (!provider || !email) return null;
+  const onVercel = env.VERCEL === "1";
+  if (!onVercel && parseServiceAccountKey(env.GCP_SA_KEY)) return null;
+  return { provider, email };
 }
 
 export function sheetsKey(): ServiceAccountKey | null {
