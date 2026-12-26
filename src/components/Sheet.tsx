@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode, type TouchEvent } from "react";
+import { useBackLayer } from "@/lib/backLayers";
 
 /** Past this much of a downward drag, letting go closes the sheet. */
 const DISMISS_DISTANCE = 96;
@@ -52,6 +53,8 @@ export function Sheet({
 }) {
   const card = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number; dragging: boolean } | null>(null);
+
+  useBackLayer(true, onClose);
 
   useEffect(() => {
     lockPage();

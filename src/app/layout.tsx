@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NativeAuthBridge } from "@/components/NativeAuthBridge";
 import { KitLinkBridge } from "@/components/KitLinkBridge";
+import { NativeBack } from "@/components/NativeBack";
 import { NativeSystemBars } from "@/components/NativeSystemBars";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { OpenInAppBanner } from "@/components/OpenInAppBanner";
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <NativeAuthBridge />
         <KitLinkBridge />
+        <NativeBack />
         <NativeSystemBars />
         <OpenInAppBanner />
         {children}

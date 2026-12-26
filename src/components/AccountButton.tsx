@@ -17,6 +17,7 @@ import {
   Shield,
   Crown,
 } from "lucide-react";
+import { useBackLayer } from "@/lib/backLayers";
 import {
   accessSummary,
   GOVERNANCE_LABELS,
@@ -143,6 +144,7 @@ export function AccountButton({
   const [mode, setMode] = useState<"presets" | "custom">("presets");
   const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  useBackLayer(isOpen, () => setIsOpen(false));
 
   // Custom configuration state
   const [customTier, setCustomTier] = useState<MembershipTier>(

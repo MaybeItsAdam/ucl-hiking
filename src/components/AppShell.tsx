@@ -55,7 +55,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <AppNavProvider pages={pages}>
-      <div className={`app-shell${pages.length > 1 ? " has-tabs" : ""}`}>
+      <div className={`app-shell${pages.length > 1 ? " has-tabs" : ""}`} data-home={homeHref}>
         <header className="app-bar">
           <Link className="app-brand" href={homeHref} aria-label="UCL Hiking Club home">
             <ClubMark size={30} />

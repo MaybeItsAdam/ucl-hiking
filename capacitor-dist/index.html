@@ -103,6 +103,11 @@
           );
         }
 
+        // Android: Back leaves the app. Going back would only fail to load again.
+        var app = window.Capacitor && window.Capacitor.getPlatform() === "android" &&
+          window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+        if (app) app.addListener("backButton", function () { app.minimizeApp(); });
+
         $("retry").addEventListener("click", go);
         window.addEventListener("online", function () { render(); setTimeout(go, 600); });
         window.addEventListener("offline", render);
