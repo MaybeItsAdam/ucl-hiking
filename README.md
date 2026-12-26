@@ -116,6 +116,15 @@ by hand with `lane=external`. That build goes through Beta App Review and then
 to the `UCL Hiking Early Access` group. iOS signing comes from the shared
 `MaybeItsSoftware/match-certs` repo via `fastlane match`.
 
+### Behaving like a native app
+
+Installed apps can be older than the site, so check a plugin is there before using it.
+
+- Android Back (`NativeBack`, `src/lib/appRoutes.ts`): closes the top sheet or full-screen view (`useBackLayer`), then goes back a screen, then to the first tab, then leaves. A new overlay needs `useBackLayer`; a new text tab needs adding to `appRoutes`.
+- The web views ignore `download`, `data:` and `blob:` links, and Android has no `navigator.share`. Use `saveTextFile` for files and `AddToCalendar` for events.
+- Our own plugin, `HikingDevice` (`DevicePlugin.java`, `DevicePlugin.swift`): add to calendar, save a file, check for a calendar link handler.
+- `ScreenSlides` slides screens and keeps scroll positions, in the app only.
+
 ## Store materials
 
 Icons, the Google Play feature graphic, listing copy, screenshot guidance and
