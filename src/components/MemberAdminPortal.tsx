@@ -14,6 +14,8 @@ import {
 import type { MembershipListEntry } from "@/lib/roster";
 import { readCache, writeCache } from "@/lib/client-cache";
 import { useAppRefresh } from "@/lib/refresh";
+import { saveTextFile } from "@/lib/saveFile";
+import { OpenExternal } from "@/components/OpenExternal";
 import { Sheet } from "@/components/Sheet";
 
 type Member = MembershipListEntry;
@@ -125,6 +127,7 @@ export function MemberAdminPortal({ viewer }: { viewer: RosterViewer }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [open, setOpen] = useState<Member | null>(null);
   const [toast, setToast] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [cantSave, setCantSave] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -222,14 +225,12 @@ export function MemberAdminPortal({ viewer }: { viewer: RosterViewer }) {
     }
   }
 
-  function downloadCsv() {
-    const blob = new Blob([toCsv(visible)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `hiking-members-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+  async function downloadCsv() {
+    const name = `hiking-members-${new Date().toISOString().slice(0, 10)}.csv`;
+    const result = await saveTextFile(name, "text/csv", toCsv(visible));
+    if (result === "saved") setToast({ tone: "success", text: `Saved ${name}.` });
+    else if (result === "failed") setToast({ tone: "error", text: "The CSV wasn't saved. Try again." });
+    else if (result === "unsupported") setCantSave(true);
   }
 
   function applyUpdate(memberId: string, patch: Partial<Member>) {
@@ -387,6 +388,21 @@ export function MemberAdminPortal({ viewer }: { viewer: RosterViewer }) {
           onUpdated={applyUpdate}
           onMessage={setToast}
         />
+      )}
+
+      {cantSave && (
+        <Sheet onClose={() => setCantSave(false)} labelledBy="csv-sheet">
+          <h3 id="csv-sheet">This version of the app can&rsquo;t save files</h3>
+          <p>Update the app, or sign in to the website in your browser and download the CSV there.</p>
+          <div className="modal-actions">
+            <button type="button" className="kit-btn" onClick={() => setCantSave(false)}>
+              Close
+            </button>
+            <OpenExternal className="kit-btn primary" href={`${window.location.origin}/portal/members`}>
+              Open the website
+            </OpenExternal>
+          </div>
+        </Sheet>
       )}
 
       {toast && (

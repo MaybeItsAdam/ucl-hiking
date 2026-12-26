@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarSync, Copy, RotateCcw } from "lucide-react";
+import { HikingDevice, hasDevicePlugin, usePlatform } from "@/lib/device";
 
 interface Feed {
   url: string;
@@ -16,6 +17,17 @@ export function CalendarFeed() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const platform = usePlatform();
+  // Whether anything here opens a webcal: link. iPhones and computers do; most
+  // Android phones don't, and an older app can't find out.
+  const [androidOpens, setAndroidOpens] = useState(false);
+  useEffect(() => {
+    if (platform !== "android" || !hasDevicePlugin()) return;
+    void HikingDevice.canOpen({ scheme: "webcal" })
+      .then(({ value }) => setAndroidOpens(value))
+      .catch(() => {});
+  }, [platform]);
+  const canOpen = platform !== "android" || androidOpens;
 
   async function call(method: "GET" | "POST") {
     setBusy(true);
@@ -58,12 +70,20 @@ export function CalendarFeed() {
   return (
     <div className="calendar-feed">
       <code className="calendar-feed-url">{feed.url}</code>
+      {canOpen ? null : (
+        <p className="account-note">
+          Google Calendar on a phone can&rsquo;t add a link. Copy it, then on a computer open Google Calendar, choose Other
+          calendars, then From URL. It shows up on your phone too.
+        </p>
+      )}
       <div className="calendar-feed-actions">
-        <a className="kit-btn primary" href={feed.webcal}>
-          <CalendarSync size={15} aria-hidden="true" />
-          Open in calendar
-        </a>
-        <button type="button" className="kit-btn" onClick={copy}>
+        {canOpen ? (
+          <a className="kit-btn primary" href={feed.webcal}>
+            <CalendarSync size={15} aria-hidden="true" />
+            Open in calendar
+          </a>
+        ) : null}
+        <button type="button" className={canOpen ? "kit-btn" : "kit-btn primary"} onClick={copy}>
           <Copy size={15} aria-hidden="true" />
           Copy link
         </button>
