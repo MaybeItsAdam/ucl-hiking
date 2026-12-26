@@ -7,7 +7,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { OpenInAppBanner } from "@/components/OpenInAppBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { APP_STORE_ID, IS_PREVIEW, SITE_NAME, SITE_URL } from "@/lib/seo";
-import { themeScript } from "@/lib/theme";
+import { appScript, themeScript } from "@/lib/theme";
 import "./globals.css";
 
 const googleVerification = process.env.GOOGLE_SITE_VERIFICATION;
@@ -47,6 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en-GB" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: appScript }} />
       </head>
       <body>
         <NativeAuthBridge />

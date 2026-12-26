@@ -1844,6 +1844,31 @@ button.roster-stat:not(:disabled):hover { background: var(--surface-2); }
 .settings-admin .account-popover { left: 0; right: auto; }
 .app-main { padding: 20px max(24px, var(--safe-right)) 48px max(24px, var(--safe-left)); }
 
+/* Screens sliding in the phone app (ScreenSlides): the copy of the old screen,
+   and what stacks over what while both move. */
+.screen-ghost { position: fixed; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; background: var(--paper-warm); }
+/* The shadow paints the page's side gutters, so the screen underneath doesn't show through them. */
+html[data-sliding] .screen { position: relative; min-height: 100vh; min-height: 100dvh; background: var(--paper-warm); box-shadow: 0 0 0 32px var(--paper-warm); }
+html[data-sliding] .app-page-head { position: relative; z-index: 3; background: var(--paper-warm); }
+html[data-sliding="push"] .screen { z-index: 2; }
+html[data-sliding="push"] .screen-ghost { z-index: 1; }
+html[data-sliding="pop"] .screen { z-index: 1; }
+html[data-sliding="pop"] .screen-ghost { z-index: 2; }
+
+/* In the phone app, holding a finger on the interface does nothing, as in a
+   native app. What someone might want to copy stays selectable: text, emails,
+   phone numbers, meeting places and anything typed. */
+html[data-app] body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html[data-app] :is(input, textarea, [contenteditable="true"], p, dd, td, address, code, a[href^="mailto:"], a[href^="tel:"], .event-day-value, .event-text, .event-text *, .inbox-body, .roster-email, .kit-item-desc, [data-selectable]) {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+/* The private calendar link is taken whole, in one long press. */
+html[data-app] code.calendar-feed-url { -webkit-user-select: all; user-select: all; }
+/* The same words inside a control are part of the control. */
+html[data-app] :is(button, summary, label, nav, [role="button"], a[href]:not([href^="mailto:"], [href^="tel:"])) :is(p, dd, td, span, strong, .inbox-body, .roster-email, .kit-item-desc) {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+
 .account-settings { max-width: 720px; font-size: 16px; line-height: 1.65; }
 .account-settings h2 { margin: 28px 0 10px; font: 800 13px var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .account-settings section:first-child h2 { margin-top: 4px; }

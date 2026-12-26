@@ -104,7 +104,8 @@ function SafariCalendarLink({ eventId, children }: { eventId: string; children: 
   }
   return (
     <>
-      <button type="button" className="kit-btn" onClick={() => void make()} disabled={!failed}>
+      {/* Until the link arrives (a moment), or if it couldn't be made. */}
+      <button type="button" className="kit-btn" onClick={() => void make()}>
         {children}
       </button>
       {failed ? <p className="account-note" role="alert">Couldn&rsquo;t get the event. Check your connection and try again.</p> : null}

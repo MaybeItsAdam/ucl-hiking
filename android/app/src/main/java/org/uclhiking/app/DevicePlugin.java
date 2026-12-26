@@ -7,11 +7,14 @@ import android.net.Uri;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Events;
 import android.provider.DocumentsContract;
+import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.WebViewListener;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.IOException;
@@ -28,6 +31,36 @@ public class DevicePlugin extends Plugin {
     // The file waiting for the member to choose where it goes. Held here rather
     // than in the saved call, so personal data never goes into saved state.
     private byte[] pendingFile = null;
+
+    private OnBackPressedCallback leave = null;
+
+    /**
+     * Back on the bundled "you're offline" page leaves the app. That page has no
+     * Capacitor bridge to listen with, so Back would go to the page that just
+     * failed, or do nothing.
+     */
+    @Override
+    public void load() {
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageStarted(WebView view) {
+                String errorUrl = getBridge().getErrorUrl();
+                boolean offline = errorUrl != null && view.getUrl() != null && view.getUrl().startsWith(errorUrl);
+                if (leave == null) {
+                    if (!offline) return;
+                    // Added late, so it's asked before the App plugin's.
+                    leave = new OnBackPressedCallback(true) {
+                        @Override
+                        public void handleOnBackPressed() {
+                            getActivity().moveTaskToBack(true);
+                        }
+                    };
+                    getActivity().getOnBackPressedDispatcher().addCallback(getActivity(), leave);
+                }
+                leave.setEnabled(offline);
+            }
+        });
+    }
 
     /**
      * Opens the phone's calendar app on a new event, filled in. The member saves
