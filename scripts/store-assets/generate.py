@@ -208,8 +208,8 @@ def sync_fastlane():
     # 3. Android Metadata & Graphics (Supply)
     android_meta = fastlane / 'metadata' / 'android' / 'en-GB'
     android_meta.mkdir(parents=True, exist_ok=True)
-    if (copy_dir / 'app-name.txt').exists():
-        (android_meta / 'title.txt').write_text((copy_dir / 'app-name.txt').read_text().strip())
+    if (copy_dir / 'google-title.txt').exists():
+        (android_meta / 'title.txt').write_text((copy_dir / 'google-title.txt').read_text().strip())
     if (copy_dir / 'google-short-description.txt').exists():
         (android_meta / 'short_description.txt').write_text((copy_dir / 'google-short-description.txt').read_text().strip())
     if (copy_dir / 'description.txt').exists():

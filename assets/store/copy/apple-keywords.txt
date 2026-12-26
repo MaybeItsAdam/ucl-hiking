@@ -1,1 +1,1 @@
-walking,trail,trek,map,GPX,student,university,London,outdoors,gear,equipment,camping,tent,Navigator
+hike,hiker,trails,outdoors,society,university,student,london,daytrip,kit,navigator,rambling
