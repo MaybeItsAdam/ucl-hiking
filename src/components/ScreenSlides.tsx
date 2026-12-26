@@ -24,6 +24,9 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", () => (poppedTo = window.location.pathname), true);
 }
 
+/** The bars that stick under the compact title bar (globals.css). */
+const STICKY = ".portal-subnav, .roster-toolbar, .events-month";
+
 /** A still picture of the screen as it is now, to animate out. */
 function takeCopy(screen: HTMLElement): HTMLElement {
   const fullScreen = screen.querySelector(".navigator-reader");
@@ -38,6 +41,13 @@ function takeCopy(screen: HTMLElement): HTMLElement {
   copy.querySelectorAll("canvas").forEach((canvas, i) => canvas.getContext("2d")?.drawImage(canvases[i], 0, 0));
   copy.querySelectorAll("iframe, video, audio, script").forEach((el) => el.remove());
   copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+  // A sticky bar sticks to the ghost, not the window, so its offset is counted
+  // from the ghost's top. Unchanged, it would drop over the row below.
+  const bars = copy.querySelectorAll<HTMLElement>(STICKY);
+  screen.querySelectorAll<HTMLElement>(STICKY).forEach((bar, i) => {
+    const style = getComputedStyle(bar);
+    if (style.position === "sticky") bars[i].style.top = `${parseFloat(style.top) - header}px`;
+  });
   copy.style.cssText = `position:absolute;margin:0;left:${rect.left}px;top:${rect.top - header}px;width:${rect.width}px`;
 
   const ghost = document.createElement("div");
