@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import {
-  CalendarPlus,
   ChevronDown,
   ChevronLeft,
   Clock,
@@ -30,6 +29,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { AddToCalendar } from "@/components/AddToCalendar";
 import { AlbumEditor } from "@/components/AlbumEditor";
 import { DifficultyChip } from "@/components/EventFacts";
 import { EventPlanEditor } from "@/components/EventPlanEditor";
@@ -46,6 +46,7 @@ import { canEditEventPlan, getEventPlan } from "@/lib/eventPlans";
 import { getEventRoute, mapRouteOf } from "@/lib/eventRoutes";
 import { getEvent } from "@/lib/events";
 import { mapHikes } from "@/lib/hikeMap";
+import { toIcsEvent } from "@/lib/ics";
 import { loadPlaces, type LatLng } from "@/lib/places";
 import { canSeeLibraryRoute } from "@/lib/routeCatalogue";
 import { albumVisible, canManageAlbums } from "@/lib/photoAlbums";
@@ -281,6 +282,7 @@ export default async function EventPage({ params, searchParams }: Params & { sea
     ? [plan.meet_at ? clock.format(new Date(plan.meet_at)) : null, plan.meet_point].filter(Boolean).join(" · ")
     : null;
   const meet = planMeet ?? details.meetingPoint;
+  const calendarEntry = toIcsEvent(event, { meetPoint: plan?.meet_point, meetAt: plan?.meet_at });
   // The organiser's own map link wins; otherwise Google directions to the start.
   const directions =
     event.location_url ??
@@ -414,12 +416,7 @@ export default async function EventPage({ params, searchParams }: Params & { sea
       {details.lead ? <p className="event-page-lead">{details.lead}</p> : null}
 
       <div className="event-actions">
-        {event.starts_at ? (
-          <a className="kit-btn" href={`/api/events/${event.id}/ics`} download>
-            <CalendarPlus size={15} aria-hidden="true" />
-            Add to calendar
-          </a>
-        ) : null}
+        {calendarEntry ? <AddToCalendar eventId={event.id} entry={calendarEntry} /> : null}
         {editable ? <EventPlanEditor eventId={event.id} startsAt={event.starts_at} /> : null}
         {album && albumShown ? (
           <OpenExternal className="kit-btn" href={album.url}>

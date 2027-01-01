@@ -6,5 +6,6 @@ import UIKit
 class HikingBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(NfcTagPlugin())
+        bridge?.registerPluginInstance(DevicePlugin())
     }
 }

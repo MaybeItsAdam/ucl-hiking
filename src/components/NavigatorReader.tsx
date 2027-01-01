@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Download, ExternalLink, LoaderCircle, X, Zoo
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { NavigatorDownload } from "@/components/NavigatorDownload";
 import { OpenExternal } from "@/components/OpenExternal";
+import { useBackLayer } from "@/lib/backLayers";
 import { FlipBook } from "@/lib/flipbook";
 import { formatBytes, readerViews, viewIndexOf } from "@/lib/navigator";
 import { RenderQueue, bucketWidth, preloadPlan } from "@/lib/navigatorCache";
@@ -151,6 +152,7 @@ export function NavigatorReader({
   const [page, setPage] = useState(1);
   const [scrub, setScrub] = useState<number | null>(null);
   const [zoom, setZoom] = useState<Zoom | null>(null);
+  useBackLayer(zoom !== null, () => setZoom(null));
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const bookRef = useRef<HTMLDivElement | null>(null);

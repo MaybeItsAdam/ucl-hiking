@@ -75,6 +75,14 @@
         </provider>
     </application>
 
+    <!-- So DevicePlugin.canOpen can tell whether a calendar app takes subscription links. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="webcal" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

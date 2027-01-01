@@ -6,6 +6,7 @@ import { AppNavProvider, AppTabs } from "@/components/AppNav";
 import { AppTitleBar } from "@/components/AppTitleBar";
 import { InboxBell } from "@/components/InboxBell";
 import { PullToRefresh } from "@/components/PullToRefresh";
+import { ScreenSlides } from "@/components/ScreenSlides";
 import { TabSwipe } from "@/components/TabSwipe";
 import { canUseKit, profileOf } from "@/lib/access";
 import { APP_PAGE_HREFS, availablePages } from "@/lib/app-pages";
@@ -55,7 +56,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <AppNavProvider pages={pages}>
-      <div className={`app-shell${pages.length > 1 ? " has-tabs" : ""}`}>
+      <div className={`app-shell${pages.length > 1 ? " has-tabs" : ""}`} data-home={homeHref}>
         <header className="app-bar">
           <Link className="app-brand" href={homeHref} aria-label="UCL Hiking Club home">
             <ClubMark size={30} />
@@ -78,7 +79,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
         <AppTitleBar inbox={Boolean(member)} />
         <main className="app-main">
           <PullToRefresh>
-            <TabSwipe>{children}</TabSwipe>
+            <TabSwipe>
+              <ScreenSlides>{children}</ScreenSlides>
+            </TabSwipe>
           </PullToRefresh>
         </main>
       </div>

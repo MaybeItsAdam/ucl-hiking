@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, BookOpenText, CalendarDays, Landmark, Package, ReceiptPoundSterling, Settings, Users } from "lucide-react";
 import { APP_PAGE_HREFS, type AppPage } from "@/lib/app-pages";
+import { usePlatform } from "@/lib/device";
 
 export const PAGE_META: Record<AppPage, { label: string; icon: typeof Users }> = {
   events: { label: "Events", icon: CalendarDays },
@@ -50,11 +51,17 @@ export function AppNavProvider({ pages, children }: { pages: AppPage[]; children
   // Tied to the path it was chosen from, so it lapses by itself once the page changes.
   const [pending, setPending] = useState<{ page: AppPage; from: string } | null>(null);
   const active = pending && pending.from === pathname ? pending.page : pageForPath(pages, pathname);
+  const inApp = usePlatform() !== "web";
 
   function go(page: AppPage) {
-    if (page === active) return;
+    const href = APP_PAGE_HREFS[page];
+    // In the app, tapping the tab you're in goes back up to its first screen.
+    if (page === active && (!inApp || pathname === href)) return;
     setPending({ page, from: pathname });
-    router.push(APP_PAGE_HREFS[page]);
+    if (!inApp) router.push(href);
+    // Tabs don't stack up in history: only the first tab is kept underneath.
+    else if (pathname === APP_PAGE_HREFS[pages[0]]) router.push(href, { scroll: false });
+    else router.replace(href, { scroll: false });
   }
 
   return <AppNavContext.Provider value={{ pages, active, go }}>{children}</AppNavContext.Provider>;

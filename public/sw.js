@@ -220,7 +220,10 @@ button{font:inherit;font-weight:700;color:#2f4355;background:var(--forest);borde
 ${list}
 <button type="button" onclick="location.reload()">Try again</button>
 </main>
-<script>addEventListener("online",function(){setTimeout(function(){location.reload()},600)})</script>
+<script>addEventListener("online",function(){setTimeout(function(){location.reload()},600)})
+// Android app: Back goes to the page before, or leaves the app. Without a listener it can do neither from here.
+var app=window.Capacitor&&window.Capacitor.getPlatform()==="android"&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+if(app)app.addListener("backButton",function(e){if(e.canGoBack)history.back();else app.minimizeApp()})</script>
 </body></html>`;
   // 200, not 503: the Android app swaps any failed page for its own error page.
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });

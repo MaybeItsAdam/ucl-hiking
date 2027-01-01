@@ -7,6 +7,7 @@ import { LocateFixed, Maximize2, Minimize2 } from "lucide-react";
 import type { CircleMarker, Circle, Control, Map as LeafletMap, Marker, TileLayer } from "leaflet";
 import { DIFFICULTY_LABELS, formatKm } from "@/lib/eventDetails";
 import type { MapRoute } from "@/lib/eventRoutes";
+import { useBackLayer } from "@/lib/backLayers";
 import type { MapHike } from "@/lib/hikeMap";
 import { pinGroups } from "@/lib/pinGroups";
 
@@ -139,6 +140,7 @@ export function HikeMap({
   const [chosen, setChosen] = useState<Base | null>(null);
   const base = chosen ?? defaultBase;
   const [expanded, setExpanded] = useState(false);
+  useBackLayer(expanded, () => setExpanded(false));
   // Which map is built, 0 for none. A count rather than a flag: when the page
   // refreshes (pull to refresh, saving the plan) the map is rebuilt, and the old
   // one's `false` and the new one's `true` land in one render. A flag would read

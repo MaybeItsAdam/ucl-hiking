@@ -65,6 +65,8 @@
 		<string>www.uclhiking.org</string>
 		<string>localhost</string>
 	</array>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Adds a club event to your calendar when you ask to.</string>
 	<key>NFCReaderUsageDescription</key>
 	<string>Scan the NFC tags on club kit to check it in and out.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
